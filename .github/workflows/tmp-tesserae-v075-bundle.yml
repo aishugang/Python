@@ -15,13 +15,43 @@ jobs:
         with:
           version: '1.10.5'
           arch: x64
-      - name: Clone exact public upstream and instantiate
+      - name: Clone upstream, apply AsgTesserae Julia-1.10 patch, instantiate
         shell: bash
+        env:
+          JULIA_PKG_PRECOMPILE_AUTO: '0'
         run: |
           set -euxo pipefail
           git clone --branch v0.7.5 --depth 1 https://github.com/KeitaNakamura/Tesserae.jl.git "$GITHUB_WORKSPACE/Tesserae.jl-v0.7.5"
           rm -rf "$GITHUB_WORKSPACE/Tesserae.jl-v0.7.5/.git"
-          julia --project="$GITHUB_WORKSPACE/Tesserae.jl-v0.7.5" -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()'
+          python - <<'PY'
+          from pathlib import Path
+          p = Path('Tesserae.jl-v0.7.5/src/utils.jl')
+          s = p.read_text()
+          old = 'function _tforeach(f, iter, ::GreedyScheduler)\n    Threads.@threads :greedy for i in iter'
+          new = 'function _tforeach(f, iter, ::GreedyScheduler)\n    # Julia 1.10 compatibility: :greedy was added in Julia 1.11.\n    Threads.@threads :dynamic for i in iter'
+          assert old in s
+          p.write_text(s.replace(old, new))
+          PY
+          julia --project="$GITHUB_WORKSPACE/Tesserae.jl-v0.7.5" -e '
+            using Pkg
+            specs = [
+              PackageSpec(name="Adapt",version="4.4.0"),
+              PackageSpec(name="Atomix",version="1.1.2"),
+              PackageSpec(name="GPUArraysCore",version="0.2.0"),
+              PackageSpec(name="Graphs",version="1.13.1"),
+              PackageSpec(name="JuliaFormatter",version="2.5.5"),
+              PackageSpec(name="KernelAbstractions",version="0.9.39"),
+              PackageSpec(name="MacroTools",version="0.5.16"),
+              PackageSpec(name="PoissonDiskSampling",version="1.0.0"),
+              PackageSpec(name="Preferences",version="1.5.2"),
+              PackageSpec(name="Reexport",version="1.2.2"),
+              PackageSpec(name="StaticArrays",version="1.9.18"),
+              PackageSpec(name="StructArrays",version="0.7.2"),
+              PackageSpec(name="TaskLocalValues",version="0.1.3"),
+              PackageSpec(name="Tensorial",version="0.20.5"),
+              PackageSpec(name="WriteVTK",version="1.21.2")]
+            Pkg.add(specs); Pkg.instantiate(); Pkg.precompile()'
+          julia --project="$GITHUB_WORKSPACE/Tesserae.jl-v0.7.5" -e 'using Tesserae; println("Tesserae load PASS")'
           tar -C "$GITHUB_WORKSPACE" -czf "$GITHUB_WORKSPACE/tesserae-v0.7.5-source.tar.gz" Tesserae.jl-v0.7.5
           tar -C "$HOME" -czf "$GITHUB_WORKSPACE/julia-depot-tesserae-v0.7.5.tar.gz" .julia
           sha256sum "$GITHUB_WORKSPACE"/*.tar.gz > "$GITHUB_WORKSPACE/tesserae-bundle.sha256"
