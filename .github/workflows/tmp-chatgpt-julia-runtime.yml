@@ -1,0 +1,39 @@
+name: Temporary Julia runtime package
+
+on:
+  push:
+    branches:
+      - tmp-chatgpt-julia-runtime-20260828
+  workflow_dispatch:
+
+jobs:
+  package-julia:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.10.5'
+          arch: x64
+
+      - name: Verify and package Julia runtime
+        shell: bash
+        run: |
+          set -euxo pipefail
+          julia --version
+          JULIA_BIN="$(readlink -f "$(command -v julia)")"
+          JULIA_ROOT="$(dirname "$(dirname "$JULIA_BIN")")"
+          echo "JULIA_BIN=$JULIA_BIN"
+          echo "JULIA_ROOT=$JULIA_ROOT"
+          tar -C "$(dirname "$JULIA_ROOT")" -czf "$GITHUB_WORKSPACE/julia-1.10.5-linux-x86_64-runtime.tar.gz" "$(basename "$JULIA_ROOT")"
+          sha256sum "$GITHUB_WORKSPACE/julia-1.10.5-linux-x86_64-runtime.tar.gz" > "$GITHUB_WORKSPACE/julia-1.10.5-linux-x86_64-runtime.sha256"
+          ls -lh "$GITHUB_WORKSPACE/julia-1.10.5-linux-x86_64-runtime.tar.gz"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: julia-1.10.5-linux-x86_64-runtime
+          path: |
+            julia-1.10.5-linux-x86_64-runtime.tar.gz
+            julia-1.10.5-linux-x86_64-runtime.sha256
+          retention-days: 1
