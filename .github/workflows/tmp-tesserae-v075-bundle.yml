@@ -1,0 +1,35 @@
+name: Temporary Tesserae v0.7.5 bundle
+
+on:
+  push:
+    branches:
+      - tmp-chatgpt-julia-runtime-20260828
+  workflow_dispatch:
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.10.5'
+          arch: x64
+      - name: Clone exact public upstream and instantiate
+        shell: bash
+        run: |
+          set -euxo pipefail
+          git clone --branch v0.7.5 --depth 1 https://github.com/KeitaNakamura/Tesserae.jl.git "$GITHUB_WORKSPACE/Tesserae.jl-v0.7.5"
+          rm -rf "$GITHUB_WORKSPACE/Tesserae.jl-v0.7.5/.git"
+          julia --project="$GITHUB_WORKSPACE/Tesserae.jl-v0.7.5" -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()'
+          tar -C "$GITHUB_WORKSPACE" -czf "$GITHUB_WORKSPACE/tesserae-v0.7.5-source.tar.gz" Tesserae.jl-v0.7.5
+          tar -C "$HOME" -czf "$GITHUB_WORKSPACE/julia-depot-tesserae-v0.7.5.tar.gz" .julia
+          sha256sum "$GITHUB_WORKSPACE"/*.tar.gz > "$GITHUB_WORKSPACE/tesserae-bundle.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tesserae-v0.7.5-public-bundle
+          path: |
+            tesserae-v0.7.5-source.tar.gz
+            julia-depot-tesserae-v0.7.5.tar.gz
+            tesserae-bundle.sha256
+          retention-days: 1
